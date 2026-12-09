@@ -12,10 +12,10 @@ const spanish = {
   close: 'Cerrar',
   role: 'Periodista y presentadora de noticias',
   intro: 'Análisis de noticias de EE. UU., entrevistas y guiones basados en su propia investigación.',
-  watchReel: 'Ver reel',
+  watchReel: 'Ver una muestra',
   viewResume: 'Ver currículum',
   credit: 'Daniel Musa · Producción',
-  portrait: 'Retrato de la referencia visual para el portafolio de Elina Villafañe',
+  portrait: 'Retrato de Elina Villafañe con un saco bordó',
   years: 'años de periodismo',
   episodes: 'episodios',
   episodeCount: '1.500+',
@@ -32,9 +32,11 @@ const spanish = {
   electionTitle: 'Elecciones 2026 en EEUU: ¿quién se queda con el Congreso?',
   electionDescription: 'Un análisis en cámara sobre las contiendas clave de las elecciones de medio término de EE. UU. y cómo el control del Congreso puede afectar la agenda del Gobierno.',
   electionRole: 'Investigación · Guion · Conducción',
+  interviewTitle: 'Lo desnudaron, aislaron y condenaron a 20 años: la historia de un “plantado”',
   interviewType: 'Entrevista · Epoch TV',
   interviewDescription: 'Una conversación con Ángel de Fana sobre su oposición al régimen de Castro y los 20 años que pasó en prisión.',
   interviewRole: 'Entrevista · Conducción',
+  reportingTitle: 'I-220A: fallo federal complica la residencia de cubanos',
   reportingType: 'Periodismo y escritura · Epoch TV',
   reportingDescription: 'Una nota firmada sobre un fallo federal, el caso que lo originó y sus implicancias para los cubanos que buscan la residencia permanente.',
   reportingRole: 'Investigación · Reporteo · Escritura',
@@ -122,15 +124,12 @@ function setupHome() {
   const carousel = document.querySelector('[data-carousel]');
   const controls = document.querySelector('[data-carousel-controls]');
   const count = document.querySelector('[data-carousel-count]');
+  const carouselStatus = document.querySelector('[data-carousel-status]');
   const panels = Array.from(carousel.querySelectorAll('.work-panel'));
   let currentPanel = 0;
   let currentScene;
   let scrollFrame;
   let settleTimer;
-  let wheelTime = -Infinity;
-  let wheelDistance = 0;
-  let wheelCommitted = false;
-  let inputLockedUntil = 0;
 
   const sceneAtHash = () => sceneList.find((scene) => `#${scene.id}` === location.hash)
     || (panels.some((panel) => `#${panel.id}` === location.hash) ? work : null);
@@ -186,53 +185,6 @@ function setupHome() {
     }, 170);
   }
 
-  function adjacentScene(step) {
-    const scene = visibleScene();
-    const bounds = scene.getBoundingClientRect();
-    const headerBottom = masthead.getBoundingClientRect().bottom;
-    // An oversized section can scroll internally before advancing to its neighbour.
-    if (step > 0 ? bounds.bottom > innerHeight + 8 : bounds.top < headerBottom - 8) return null;
-    return sceneList[sceneList.indexOf(scene) + step];
-  }
-
-  function handleWheel(event) {
-    if (event.defaultPrevented || !event.cancelable || event.ctrlKey || event.shiftKey || !event.deltaY
-      || Math.abs(event.deltaX) > Math.abs(event.deltaY) || document.querySelector('dialog[open]')) return;
-    const now = performance.now();
-    if (now - wheelTime > 130) {
-      wheelDistance = 0;
-      wheelCommitted = false;
-    }
-    wheelTime = now;
-    if (wheelCommitted || now < inputLockedUntil) {
-      event.preventDefault();
-      return;
-    }
-    const next = adjacentScene(Math.sign(event.deltaY));
-    if (!next) return;
-    event.preventDefault();
-    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1;
-    if (Math.sign(wheelDistance) !== Math.sign(event.deltaY)) wheelDistance = 0;
-    wheelDistance += event.deltaY * unit;
-    if (Math.abs(wheelDistance) >= 24) {
-      wheelCommitted = true;
-      inputLockedUntil = now + (motion.matches ? 120 : 420);
-      scrollToScene(next, { method: 'pushState' });
-    }
-  }
-
-  function handleNavigationKey(event) {
-    if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey
-      || event.target.closest('a, button, input, select, textarea, dialog, [contenteditable]')
-      || document.querySelector('dialog[open]')) return;
-    const step = { ArrowUp: -1, PageUp: -1, ArrowDown: 1, PageDown: 1 }[event.key];
-    const target = event.key === 'Home' ? sceneList[0]
-      : event.key === 'End' ? sceneList.at(-1) : step ? adjacentScene(step) : null;
-    if (!target) return;
-    event.preventDefault();
-    scrollToScene(target, { method: 'pushState' });
-  }
-
   function addDismissControls(dialog) {
     dialog.querySelector('[data-dismiss]')?.addEventListener('click', () => dialog.close());
     dialog.addEventListener('click', (event) => {
@@ -286,7 +238,7 @@ function setupHome() {
     return link;
   });
 
-  function showPanel(index, direction = 1) {
+  function showPanel(index, direction = 1, announce = false) {
     currentPanel = (index + panels.length) % panels.length;
     carousel.dataset.direction = direction < 0 ? 'previous' : 'next';
     panels.forEach((panel, panelIndex) => {
@@ -297,13 +249,16 @@ function setupHome() {
       else indexLinks[panelIndex].removeAttribute('aria-current');
     });
     count.textContent = `${currentPanel + 1} / ${panels.length}`;
-    count.setAttribute('aria-label', isSpanish
-      ? `Muestra ${currentPanel + 1} de ${panels.length}`
-      : `Sample ${currentPanel + 1} of ${panels.length}`);
+    if (announce) {
+      const title = panels[currentPanel].querySelector('h3').textContent;
+      carouselStatus.textContent = isSpanish
+        ? `Muestra ${currentPanel + 1} de ${panels.length}. ${title}`
+        : `Sample ${currentPanel + 1} of ${panels.length}. ${title}`;
+    }
   }
 
   function movePanel(step) {
-    showPanel(currentPanel + step, step);
+    showPanel(currentPanel + step, step, true);
     setHash(`#${panels[currentPanel].id}`, 'replaceState');
   }
 
@@ -338,18 +293,14 @@ function setupHome() {
     if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.35) movePanel(dx < 0 ? 1 : -1);
   });
 
-  root.dataset.scenes = '';
   carousel.dataset.enhanced = '';
   showPanel(0);
   setActiveScene(sceneAtHash() || sceneList[0]);
   followLocation(true);
   controls.hidden = false;
   workDirectory.hidden = false;
-  count.setAttribute('aria-live', 'polite');
   rail.hidden = false;
   window.addEventListener('scroll', trackScroll, { passive: true });
-  window.addEventListener('wheel', handleWheel, { passive: false });
-  window.addEventListener('keydown', handleNavigationKey);
   window.addEventListener('hashchange', () => followLocation());
 }
 
